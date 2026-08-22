@@ -1,11 +1,12 @@
 [mgr]
 ratio = [1,2,5]
-prepend_rules = [
-	{ name = "*", use = "edit" },
-]
 
 [opener]
 edit = [
-	{ run = "nvim \"$@\"", block = true },
+	{ run = "nvim %s", block = true },
 ]
 
+[open]
+prepend_rules = [
+	{ url = "*", use = "edit" },
+]
