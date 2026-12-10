@@ -25,6 +25,8 @@ vim.o.winborder      = "rounded"
 vim.o.clipboard      = "unnamedplus"
 vim.o.list           = true
 vim.o.timeoutlen     = 300
+vim.o.foldexpr       = 'v:lua.vim.treesitter.foldexpr()'
+vim.o.indentexpr     = "v:lua.require'nvim-treesitter'.indentexpr()"
 vim.o.foldmethod     = 'expr'
 vim.o.foldlevel      = 99
 vim.o.autocomplete   = true
@@ -38,7 +40,7 @@ vim.opt.fillchars    = "fold:·,eob: "
 vim.o.messagesopt    = "history:500,hit-enter,progress:c,maxheight:50,timeout:4500,pager:<CR>"
 
 -- Diagnostics
-vim.diagnostic.config({ virtual_text = true, signs = { text = { "E", "W", "I", "H" } } })
+vim.diagnostic.config({ virtual_text = true })
 
 -- Packages
 vim.pack.add({
@@ -66,11 +68,7 @@ vim.api.nvim_create_autocmd('VimEnter', {
 })
 vim.api.nvim_create_autocmd('FileType', {
   pattern = languages,
-  callback = function()
-    vim.treesitter.start()
-    vim.wo.foldexpr = vim.treesitter.foldexpr
-    vim.bo.indentexpr = require("nvim-treesitter").indentexpr
-  end,
+  callback = function() vim.treesitter.start() end,
 })
 vim.api.nvim_create_autocmd('FileType', {
   pattern = "markdown",
