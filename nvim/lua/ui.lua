@@ -33,6 +33,7 @@ local function apply()
 
   -- Plugin UI highlights (bg only — preserve syntax fg in selected row)
   hl(0, "MiniPickMatchCurrent", { bg = sel_bg })
+  hl(0, "MiniFilesCursorLine", { bg = sel_bg })
 end
 
 function M.setup()

@@ -85,6 +85,10 @@ require("mini.ai").setup({ n_lines = 500 })
 require("mini.surround").setup()
 require("mini.pairs").setup()
 require("mini.icons").setup()
+require("mini.files").setup({
+  mappings = { close = "<Esc>" },
+  windows = { preview = true, width_preview = math.max(20, math.floor(vim.o.columns * 0.4)) },
+})
 require("mini.pick").setup({
   mappings = {
     move_start = "<C-g>",
