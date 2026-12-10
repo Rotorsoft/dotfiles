@@ -25,8 +25,6 @@ vim.o.winborder      = "rounded"
 vim.o.clipboard      = "unnamedplus"
 vim.o.list           = true
 vim.o.timeoutlen     = 300
-vim.o.foldexpr       = 'v:lua.vim.treesitter.foldexpr()'
-vim.o.indentexpr     = "v:lua.require'nvim-treesitter'.indentexpr()"
 vim.o.foldmethod     = 'expr'
 vim.o.foldlevel      = 99
 vim.o.autocomplete   = true
@@ -37,15 +35,15 @@ vim.opt.pumheight    = 10
 vim.opt.completeopt  = { "menu", "menuone", "noinsert", "fuzzy", "popup" }
 vim.opt.listchars    = { tab = "» ", trail = "·", nbsp = " " }
 vim.opt.fillchars    = "fold:·,eob: "
+vim.o.messagesopt    = "history:500,hit-enter,progress:c,maxheight:50,timeout:4500,pager:<CR>"
 
 -- Diagnostics
-vim.diagnostic.config({ virtual_text = true })
+vim.diagnostic.config({ virtual_text = true, signs = { text = { "E", "W", "I", "H" } } })
 
 -- Packages
 vim.pack.add({
   "https://github.com/neovim/nvim-lspconfig",
   "https://github.com/nvim-treesitter/nvim-treesitter",
-  "https://github.com/supermaven-inc/supermaven-nvim",
   "https://github.com/echasnovski/mini.nvim",
   "https://github.com/tpope/vim-fugitive",
   "https://github.com/rotorsoft/act-nvim",
@@ -63,13 +61,16 @@ vim.lsp.config("ts_ls", {
 
 -- Treesitter
 local languages = { "javascript", "typescript", "html", "json", "css", "markdown", "markdown_inline" }
-require("nvim-treesitter").setup({ highlight = { enable = true } })
 vim.api.nvim_create_autocmd('VimEnter', {
   callback = function() require("nvim-treesitter").install(languages) end,
 })
 vim.api.nvim_create_autocmd('FileType', {
   pattern = languages,
-  callback = function() vim.treesitter.start() end,
+  callback = function()
+    vim.treesitter.start()
+    vim.wo.foldexpr = vim.treesitter.foldexpr
+    vim.bo.indentexpr = require("nvim-treesitter").indentexpr
+  end,
 })
 vim.api.nvim_create_autocmd('FileType', {
   pattern = "markdown",
@@ -84,10 +85,6 @@ require("mini.ai").setup({ n_lines = 500 })
 require("mini.surround").setup()
 require("mini.pairs").setup()
 require("mini.icons").setup()
-require("mini.files").setup({
-  mappings = { close = "<Esc>" },
-  windows = { preview = true, width_preview = math.max(20, math.floor(vim.o.columns * 0.4)) },
-})
 require("mini.pick").setup({
   mappings = {
     move_start = "<C-g>",
@@ -111,7 +108,6 @@ require("mini.hipatterns").setup({
 vim.ui.select = require("mini.pick").ui_select
 
 -- Plugins
-require("supermaven-nvim").setup({})
 require("act-nvim").setup({ auto_open = true, browser = "Brave Browser" })
 require("render-markdown").setup({})
 
@@ -122,13 +118,5 @@ require("status").setup()
 require("map")
 
 -- vim ui2
-require('vim._core.ui2').enable({
-  enable = true,
-  msg = {
-    target = "cmd",
-    pager = { height = 0.5 },
-    dialog = { height = 0.5 },
-    cmd = { height = 0.5 },
-    msg = { height = 0.5, timeout = 4500 },
-  }
-})
+-- maxheight/timeout/pager key live in 'messagesopt' (see Options)
+require("vim._core.ui2").enable({ msg = { pager = { height = 0.5 } } })

@@ -24,8 +24,8 @@ local pick = require("mini.pick")
 mapn("<leader><leader>", pick.builtin.files, "Files")
 mapn("<leader>b", pick.builtin.buffers, "Buffers")
 mapn("<leader>d", vim.diagnostic.open_float, "Diagnostic")
-mapn("<leader>e", function() require("mini.files").open(vim.fn.expand("%:p:h")) end, "Explore Here")
-mapn("<leader>E", function() require("mini.files").open() end, "Explore All")
+mapn("<leader>e", function() vim.cmd.edit(vim.fn.fnameescape(vim.fn.expand("%:p:h"))) end, "Explore Here")
+mapn("<leader>E", function() vim.cmd.edit(".") end, "Explore All")
 mapn("<leader>.", pick.builtin.resume, "Resume")
 mapn("<leader>/", pick.builtin.grep, "Grep Pattern")
 mapn("<leader>?", pick.builtin.help, "Help")
@@ -38,7 +38,7 @@ mapn("<leader>fb", extra.pickers.git_branches, "Git Branches")
 mapn("<leader>fh", extra.pickers.history, "History")
 mapn("<leader>fk", extra.pickers.keymaps, "Keymaps")
 mapn("<leader>fm", extra.pickers.marks, "Marks")
-mapn("<leader>fo", extra.pickers.oldfiles, "Old Files")
+mapn("<leader>fo", function() vim.cmd("browse oldfiles") end, "Old Files")
 mapn("<leader>fr", extra.pickers.registers, "Registers")
 mapn("<leader>fT", extra.pickers.treesitter, "Treesitter")
 mapn("<leader>f:", extra.pickers.commands, "Commands")
@@ -64,7 +64,8 @@ vim.api.nvim_create_autocmd("LspAttach", {
         vim.lsp.buf.code_action({
           apply = false,
           context = {
-            only = client.server_capabilities.codeActionProvider.codeActionKinds,
+            only = type(client.server_capabilities.codeActionProvider) == "table"
+                and client.server_capabilities.codeActionProvider.codeActionKinds or nil,
             diagnostics = vim.diagnostic.get(bufnr),
           },
           filter = function(action)
@@ -110,16 +111,20 @@ vim.api.nvim_create_autocmd("LspAttach", {
         vim.lsp.inline_completion.enable(true)
       end
 
-      -- Format on save
+      -- Format on save (one autocmd per buffer+client, even if the client re-attaches)
       if client:supports_method("textDocument/formatting") then
-        vim.api.nvim_create_autocmd("BufWritePre", { buffer = bufnr, callback = organize_and_format })
+        vim.api.nvim_create_autocmd("BufWritePre", {
+          group = vim.api.nvim_create_augroup("LspFormat." .. bufnr .. "." .. client.id, { clear = true }),
+          buf = bufnr,
+          callback = organize_and_format,
+        })
       end
 
       local p = require("mini.extra").pickers
-      mapn("<F2>", vim.lsp.buf.rename, "Rename")
-      mapn("<F4>", code_actions, "Code Actions")
-      mapn("<F12>", vim.lsp.buf.definition, "Goto Definition")
-      mapn("<leader>lf", organize_and_format, "Organize Imports/Format Buffer")
+      mapn("<F2>", vim.lsp.buf.rename, "Rename", bufnr)
+      mapn("<F4>", code_actions, "Code Actions", bufnr)
+      mapn("<F12>", vim.lsp.buf.definition, "Goto Definition", bufnr)
+      mapn("<leader>lf", organize_and_format, "Organize Imports/Format Buffer", bufnr)
       mapn("<leader>ld", function() p.diagnostic() end, "Diagnostics", bufnr)
       mapn("<leader>le", function() p.lsp({ scope = "declaration" }) end, "Declaration", bufnr)
       mapn("<leader>li", function() p.lsp({ scope = "implementation" }) end, "Implementation", bufnr)

@@ -3,20 +3,15 @@ local modes = {
   i = { "I", "StModeInsert" },
   v = { "V", "StModeVisual" },
   V = { "VL", "StModeVisual" },
-  [""] = { "VB", "StModeVisual" },
+  [""] = { "VB", "StModeVisual" },
   c = { "C", "StModeCommand" },
   R = { "R", "StModeReplace" },
   t = { "T", "StModeTerminal" },
 }
 
-local function get_fg(group)
+local function get_hex(group, key)
   local h = vim.api.nvim_get_hl(0, { name = group, link = false })
-  return h.fg and string.format("#%06x", h.fg) or nil
-end
-
-local function get_bg(group)
-  local h = vim.api.nvim_get_hl(0, { name = group, link = false })
-  return h.bg and string.format("#%06x", h.bg) or nil
+  return h[key] and string.format("#%06x", h[key]) or nil
 end
 
 local function setup_highlights()
@@ -24,8 +19,8 @@ local function setup_highlights()
     vim.api.nvim_set_hl(0, group, opts)
   end
 
-  local bg = get_bg("Normal") or "#1e1e2e"
-  local dim = get_fg("Comment") or "#6c7086"
+  local bg = get_hex("Normal", "bg") or "#1e1e2e"
+  local dim = get_hex("Comment", "fg") or "#6c7086"
 
   -- Fixed mode / status colors (scheme-independent)
   local normal = "#89b4fa"
@@ -49,153 +44,88 @@ local function setup_highlights()
   hl("StModeTerminalPill", { fg = terminal })
 
   hl("StGitClean", { fg = insert })
-  hl("StGitUncommitted", { fg = command })
   hl("StGitDirty", { fg = replace })
   hl("StGitAdd", { fg = insert })
   hl("StGitChange", { fg = visual })
   hl("StGitDelete", { fg = replace })
 
-  hl("StDiagError", { fg = replace })
-  hl("StDiagWarn", { fg = command })
-  hl("StDiagInfo", { fg = normal })
-  hl("StDiagHint", { fg = terminal })
+  -- vim.diagnostic.status() uses DiagnosticSign* groups
+  hl("DiagnosticSignError", { fg = replace })
+  hl("DiagnosticSignWarn", { fg = command })
+  hl("DiagnosticSignInfo", { fg = normal })
+  hl("DiagnosticSignHint", { fg = terminal })
 
   hl("StInfo", { fg = dim, bg = "NONE", bold = false })
   hl("StInfoModified", { fg = dim, bg = "NONE", bold = false, italic = true })
 end
 
-local diagnostic_hl_groups = {
-  { vim.diagnostic.severity.ERROR, "StDiagError" },
-  { vim.diagnostic.severity.WARN,  "StDiagWarn" },
-  { vim.diagnostic.severity.INFO,  "StDiagInfo" },
-  { vim.diagnostic.severity.HINT,  "StDiagHint" },
-}
-
-local diagnostic_signs = {
-  [vim.diagnostic.severity.ERROR] = "E",
-  [vim.diagnostic.severity.WARN] = "W",
-  [vim.diagnostic.severity.INFO] = "I",
-  [vim.diagnostic.severity.HINT] = "H",
-}
-
-local cache = require('cache')
-local utils = require('utils')
-
-local status_cache = cache.new()
-
-local git = status_cache:async_wrap("git", utils.git_status, 30, { s = "%#StInfo#...%*", w = 7 }, function()
-  vim.cmd("redrawstatus")
-end)
-
-local file = status_cache:wrap("file", function()
-  local name = vim.fn.expand("%:t")
-  if name == "" then
-    return { s = "", ls = "", w = 0, lw = 0 }
-  else
-    local path = vim.fn.expand("%:~:.")
-    local group = "StInfo"
-    if vim.bo.modified then group = "StInfoModified" end
-    return {
-      s = "%#" .. group .. "#" .. name .. "%*",
-      ls = "%#" .. group .. "#" .. path .. "%*",
-      w = #name,
-      lw = #path
-    }
-  end
-end)
-
-local diagnostics = status_cache:wrap("diagnostics", function()
-  local counts = vim.diagnostic.count(0)
-  local w = 0
-  local parts = {}
-  for _, item in pairs(diagnostic_hl_groups) do
-    local severity, hl_group = item[1], item[2]
-    local n = counts[severity] or 0
-    if n > 0 then
-      table.insert(parts, "%#" .. hl_group .. "#" .. diagnostic_signs[severity] .. n .. "%* ")
-      w = w + 3
-    end
-  end
-  return { s = table.concat(parts), w = w }
-end)
-
-local lsp_status = status_cache:wrap("lsp", function()
-  local names = {}
-  local w = 0
-  local clients = vim.lsp.get_clients({ bufnr = 0 })
-  for _, c in ipairs(clients) do
-    table.insert(names, c.name)
-    w = w + #c.name + 2
-  end
-  return { s = "%#StInfo#" .. table.concat(names, ",") .. "%*", w = w }
-end
-)
-
-local debounce_redraw_status = utils.debounce()
-local function redraw_status(timeout, fetch)
-  debounce_redraw_status(timeout, function()
-    status_cache:invalidate('git')
-    status_cache:invalidate('file')
-    status_cache:invalidate('diagnostics')
-    status_cache:invalidate('lsp')
-    if fetch then
-      utils.git_fetch(function()
-        status_cache:invalidate('git')
-        vim.cmd("redrawstatus")
-      end)
-    end
-    vim.cmd("redrawstatus")
-  end)
+-- Branch from fugitive, hunk counts from mini.diff
+local function git()
+  local branch = vim.fn.exists("*FugitiveHead") == 1 and vim.fn.FugitiveHead() or ""
+  if branch == "" then return "" end
+  local d = vim.b.minidiff_summary or {}
+  local add, change, delete = d.add or 0, d.change or 0, d.delete or 0
+  local group = (add + change + delete > 0) and "StGitDirty" or "StGitClean"
+  local s = "%#" .. group .. "# " .. branch .. "%* "
+  if add > 0 then s = s .. "%#StGitAdd#+" .. add .. "%*" end
+  if change > 0 then s = s .. "%#StGitChange#~" .. change .. "%*" end
+  if delete > 0 then s = s .. "%#StGitDelete#-" .. delete .. "%*" end
+  return s
 end
 
-vim.api.nvim_create_autocmd(
-  { "BufEnter", "DirChanged", "BufNewFile", "BufReadPost", "BufWritePost", "FocusGained", "DiagnosticChanged", "LspAttach", "LspDetach" },
-  { callback = function(args)
-    local fetch = args.event == "BufEnter" or args.event == "DirChanged"
-    redraw_status(500, fetch)
-  end })
-vim.api.nvim_create_autocmd({ "TextChanged", "TextChangedI" }, { callback = function() redraw_status(2000, false) end })
+local function file(long)
+  if vim.fn.expand("%:t") == "" then return "" end
+  local group = vim.bo.modified and "StInfoModified" or "StInfo"
+  return "%#" .. group .. "#" .. vim.fn.expand(long and "%:~:." or "%:t") .. "%*"
+end
+
+local function lsp()
+  local names = vim.tbl_map(function(c) return c.name end, vim.lsp.get_clients({ bufnr = 0 }))
+  return "%#StInfo#" .. table.concat(names, ",") .. "%*"
+end
+
+local function width(s)
+  -- strip %= so the fill doesn't count; measure content only
+  return vim.api.nvim_eval_statusline((s:gsub("%%=", " ")), { maxwidth = 10000 }).width
+end
 
 -- Assemble statusline
 local M = {}
 function M.statusline()
-  local winid             = vim.g.statusline_winid
-  local active            = (winid == vim.api.nvim_get_current_win())
+  local active            = (vim.g.statusline_winid == vim.api.nvim_get_current_win())
   local m                 = modes[vim.fn.mode()]
   local mode_str, mode_hl = m and m[1] or vim.fn.mode(), m and m[2] or "StModeNormal"
-  local mode              = "%#" .. mode_hl .. "Pill#%#" .. mode_hl .. "#" .. mode_str .. "%#" .. mode_hl .. "Pill#%*"
+  local mode              = "%#" .. mode_hl .. "Pill#%#" .. mode_hl .. "#" .. mode_str .. "%#" .. mode_hl .. "Pill#%*"
 
   if not active or mode_str == "T" then
     return mode
-  else
-    local cl = vim.fn.line(".")
-    local lt = vim.fn.line("$")
-    local lp = lt > 0 and math.floor(cl / lt * 100) or 0
-    local lc = "%#StInfo#" .. lp .. "%% " .. cl .. ":" .. vim.fn.col(".") .. "%*"
-    local f  = file()
-    local d  = diagnostics()
-    local l  = lsp_status()
-    -- async status
-    git()
-    local g = status_cache:get('git') or { s = "...", w = 3 }
-
-    -- trim to cols
-    local cols = vim.o.columns - 10 - 4 -- 10 for mode and location, 4 for progress
-    if g.w + f.lw + d.w + l.w < cols then
-      return mode .. " " .. g.s .. " " .. f.ls .. "%=" .. d.s .. l.s .. " " .. lc
-    elseif g.w + f.w + d.w + l.w < cols then
-      return mode .. " " .. g.s .. " " .. f.s .. "%=" .. d.s .. l.s .. " " .. lc
-    elseif f.w + d.w < cols then
-      return mode .. " " .. f.s .. "%=" .. d.s .. lc
-    else
-      return mode .. " " .. f.s .. "%=" .. lc
-    end
   end
+
+  local lc = "%#StInfo#%p%% %l:%c%*"
+  local d = vim.diagnostic.status()
+  if d ~= "" then d = d .. " " end
+  local g, l = git(), lsp()
+
+  -- Drop segments until it fits
+  local candidates = {
+    mode .. " " .. g .. " " .. file(true) .. "%=" .. d .. l .. " " .. lc,
+    mode .. " " .. g .. " " .. file(false) .. "%=" .. d .. l .. " " .. lc,
+    mode .. " " .. file(false) .. "%=" .. d .. lc,
+  }
+  for _, s in ipairs(candidates) do
+    if width(s) < vim.o.columns then return s end
+  end
+  return mode .. " " .. file(false) .. "%=" .. lc
 end
 
 function M.setup()
   setup_highlights()
   vim.api.nvim_create_autocmd("ColorScheme", { callback = setup_highlights })
+  vim.api.nvim_create_autocmd({ "LspAttach", "LspDetach" }, { command = "redrawstatus" })
+  vim.api.nvim_create_autocmd("User", {
+    pattern = { "MiniDiffUpdated", "FugitiveChanged" },
+    command = "redrawstatus",
+  })
   vim.o.laststatus = 3 -- globalstatus
   vim.o.statusline = "%!v:lua.require'status'.statusline()"
 end
